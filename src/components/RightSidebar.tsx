@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   GitBranch,
   RotateCcw,
   Sliders,
@@ -841,9 +842,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ selectedObj, solved 
           href="https://apcreationz.vercel.app"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+          className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400 hover:underline"
         >
-          apcreationz
+          <span>apcreationz</span>
+          <ExternalLink className="w-3 h-3" />
         </a>
       </div>
       </aside>

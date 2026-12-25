@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Box,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -201,9 +202,10 @@ export const AccessGate: React.FC<AccessGateProps> = () => {
               href="https://apcreationz.vercel.app"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400 hover:underline"
             >
-              apcreationz
+              <span>apcreationz</span>
+              <ExternalLink className="w-3 h-3" />
             </a>
           </div>
         </div>

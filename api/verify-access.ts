@@ -1,7 +1,19 @@
 // Vercel Serverless Function: /api/verify-access
-// Checks whether the provided special key matches ACCESS_KEY or VITE_ACCESS_KEY in environment variables.
+// Proxies verification to the centralized Master Admin Panel /api/verify-pin endpoint.
 
-export default function handler(req: any, res: any) {
+const APP_ID = 'eg-simulator';
+const DEFAULT_ACCESS_CONTROL_URL = 'https://project-admin-ashen.vercel.app';
+
+function getAccessControlUrl(): string {
+  const rawUrl =
+    process.env.NEXT_PUBLIC_ACCESS_CONTROL_URL ||
+    process.env.VITE_ACCESS_CONTROL_URL ||
+    process.env.ACCESS_CONTROL_URL ||
+    DEFAULT_ACCESS_CONTROL_URL;
+  return rawUrl.trim().replace(/\/+$/, '') || DEFAULT_ACCESS_CONTROL_URL;
+}
+
+export default async function handler(req: any, res: any) {
   // Set CORS headers if needed
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -28,24 +40,43 @@ export default function handler(req: any, res: any) {
     } catch {}
   }
 
-  const { key } = body || {};
-  const configuredKey = (
-    process.env.VITE_ACCESS_KEY ||
-    process.env.ACCESS_KEY ||
-    process.env.VITE_SPECIAL_KEY ||
-    process.env.SPECIAL_KEY ||
-    'EG-SIM-2026-VIP'
-  ).trim();
-
-  if (!key || typeof key !== 'string') {
+  const rawPin = body?.pin ?? body?.key;
+  if (!rawPin || typeof rawPin !== 'string' || !rawPin.trim()) {
     return res.status(400).json({ valid: false, message: 'Access key is required' });
   }
 
-  const isValid = key.trim() === configuredKey;
+  try {
+    const baseUrl = getAccessControlUrl();
+    const response = await fetch(`${baseUrl}/api/verify-pin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+      body: JSON.stringify({
+        appId: APP_ID,
+        pin: rawPin.trim(),
+      }),
+    });
 
-  return res.status(200).json({
-    valid: isValid,
-    message: isValid ? 'Key verified successfully' : 'Invalid special access key',
-  });
+    if (!response.ok) {
+      return res.status(200).json({
+        valid: false,
+        message: 'Invalid special access key',
+      });
+    }
+
+    const data = await response.json();
+    const isValid = data?.valid === true;
+
+    return res.status(200).json({
+      valid: isValid,
+      message: isValid ? 'Key verified successfully' : 'Invalid special access key',
+    });
+  } catch {
+    return res.status(502).json({
+      valid: false,
+      message: 'Unable to verify access key right now',
+    });
+  }
 }
-

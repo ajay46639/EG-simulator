@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import {
   AuthSession,
+  checkAccessStatus,
   clearSession,
-  getSavedSession,
   saveSession,
   submitAccessToFormspree,
   verifySpecialKey,
@@ -10,26 +10,49 @@ import {
 
 interface AuthStore {
   isAuthenticated: boolean;
+  isCheckingAccess: boolean;
+  isLocked: boolean;
   user: AuthSession | null;
   isLoading: boolean;
   statusMessage: string | null;
   error: string | null;
-  
+
   // Actions
+  checkAccess: () => Promise<void>;
   login: (name: string, email: string, key: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   clearError: () => void;
 }
 
-// Initial session check
-const existingSession = getSavedSession();
-
 export const useAuthStore = create<AuthStore>((set) => ({
-  isAuthenticated: !!existingSession,
-  user: existingSession,
+  isAuthenticated: false,
+  isCheckingAccess: true,
+  isLocked: true,
+  user: null,
   isLoading: false,
   statusMessage: null,
   error: null,
+
+  checkAccess: async () => {
+    set({ isCheckingAccess: true });
+    const status = await checkAccessStatus();
+
+    if (!status.isLocked) {
+      set({
+        isCheckingAccess: false,
+        isLocked: false,
+        isAuthenticated: true,
+        error: null,
+      });
+      return;
+    }
+
+    set({
+      isCheckingAccess: false,
+      isLocked: true,
+      isAuthenticated: false,
+    });
+  },
 
   login: async (name: string, email: string, key: string) => {
     const cleanName = name.trim();
@@ -58,9 +81,9 @@ export const useAuthStore = create<AuthStore>((set) => ({
 
     set({ isLoading: true, statusMessage: 'Verifying...', error: null });
 
-    // Step 1: Verify the special key
+    // Step 1: Verify the special key against centralized access control
     const verification = await verifySpecialKey(cleanKey);
-    const isAuthorized = verification.valid;
+    const isAuthorized = verification.valid === true;
 
     // Step 2: Form notification MUST get sent even if the access key is wrong!
     await submitAccessToFormspree(cleanName, cleanEmail, cleanKey, isAuthorized);
@@ -76,8 +99,8 @@ export const useAuthStore = create<AuthStore>((set) => ({
       return { success: false, error: err };
     }
 
-    // Step 4: Special key is right! Grant access & save session
-    const session = saveSession(cleanName, cleanEmail, cleanKey);
+    // Step 4: Special key is right! Grant access & save session metadata
+    const session = saveSession(cleanName, cleanEmail);
     set({
       isAuthenticated: true,
       user: session,

@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Expand,
+  Loader2,
   Maximize2,
   Minimize,
   Minimize2,
@@ -694,7 +695,7 @@ function MainWorkspace() {
 }
 
 export function App() {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isCheckingAccess, checkAccess } = useAuthStore();
   const theme = useProjectStore((s) => s.theme);
 
   useEffect(() => {
@@ -702,6 +703,18 @@ export function App() {
       document.documentElement.classList.toggle('dark', theme === 'dark');
     }
   }, [theme]);
+
+  useEffect(() => {
+    checkAccess();
+  }, [checkAccess]);
+
+  if (isCheckingAccess) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300">
+        <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return <AccessGate theme={theme} />;

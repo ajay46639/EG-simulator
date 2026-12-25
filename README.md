@@ -10,9 +10,11 @@ EG SIMULATOR is secured with an access gate that requires users to provide their
 
 ### Features
 1. **User Verification**: Users must enter **Full Name**, **Email Address**, and the **Special Access Key**.
-2. **Access Verification**:
-   - The special key is verified against the configured access key (via Vercel serverless function `/api/verify-access` or client config).
-   - If the key is invalid, access is strictly denied with an immediate error message.
+2. **Centralized Access Verification**:
+   - On app load, the app checks `GET {baseUrl}/api/check-access?app=eg-simulator` with `cache: 'no-store'`.
+   - If the response returns `{ isLocked: false }`, the PIN screen is bypassed completely.
+   - If `{ isLocked: true }` (or the request fails — fail closed), the access gate is shown and entered keys are verified via `POST {baseUrl}/api/verify-pin` with `{ "appId": "eg-simulator", "pin": "<user_input>" }`.
+   - Access is unlocked only when the API responds with `{ valid: true }`.
 3. **Formspree Notification on Every Attempt (Authorized & Unauthorized)**:
    - Form notifications are sent to Formspree endpoint:
      `https://formspree.io/f/maeopqqb`
@@ -27,36 +29,22 @@ EG SIMULATOR is secured with an access gate that requires users to provide their
      - `timestamp`: ISO timestamp
      - `userAgent`: Browser & OS details
 4. **Session Management**:
-   - Authenticated sessions are securely cached in local storage so valid users don't have to re-enter their credentials on every refresh.
-   - If the administrator changes the access key, existing sessions with outdated key hashes are automatically invalidated, requiring re-authentication.
+   - Authenticated user metadata (name, email, login time) is stored in local storage without storing the PIN.
+   - Because verification is centralized, changing the PIN or lock status in the Master Admin Panel takes effect immediately without redeploying.
    - A **User Badge & Logout** button in the Top Toolbar allows users to exit and re-lock the simulator at any time.
 
 ---
 
-## 🔑 How to Update the Special Access Key
+## 🔑 Access Control Configuration
 
-You can update the special key at any time using any of the following 3 easy methods:
+Manage lock status and the active PIN directly in the Master Admin Panel at `https://project-admin-ashen.vercel.app`.
 
-### Method 1: On Vercel (Recommended for Production)
-1. Go to your project on the [Vercel Dashboard](https://vercel.com).
-2. Navigate to **Settings** > **Environment Variables**.
-3. Add or update the variable:
-   - **Key**: `VITE_ACCESS_KEY` (or `ACCESS_KEY`)
-   - **Value**: Your new secret access key (e.g. `MY-NEW-KEY-2026`)
-4. Click **Save** and trigger a redeploy (or redeploy automatically on push). The key updates immediately!
+Set your app ID in `src/config/authConfig.ts` (`APP_ID`) and optionally override the base URL using one of:
+- `NEXT_PUBLIC_ACCESS_CONTROL_URL`
+- `VITE_ACCESS_CONTROL_URL`
+- `ACCESS_CONTROL_URL`
 
-### Method 2: Local Development (.env)
-In `EngiView3D/.env` (or root `.env`), set:
-```env
-VITE_ACCESS_KEY=MY-NEW-KEY-2026
-ACCESS_KEY=MY-NEW-KEY-2026
-```
-
-### Method 3: Directly in Config File
-Edit `src/config/authConfig.ts`:
-```typescript
-export const DEFAULT_ACCESS_KEY = 'MY-NEW-KEY-2026';
-```
+If unset, it falls back to `https://project-admin-ashen.vercel.app`.
 
 ---
 
@@ -131,8 +119,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. The Login Gate will prompt for Name, Email, and Special Key.
-Default development key: `EG-SIM-2026-VIP`.
+Open `http://localhost:5173` in your browser. Access is controlled centrally by the Master Admin Panel.
 
 ---
 
@@ -154,7 +141,6 @@ npm run build    # Typecheck & build production bundle
    - **Root Directory**: Select `EngiView3D` (or leave default `./` as root `package.json` and `vercel.json` are already set up)
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
-4. In **Environment Variables**, add:
-   - `VITE_ACCESS_KEY` = `<your-unique-key>`
-   - `ACCESS_KEY` = `<your-unique-key>`
+4. In **Environment Variables**, optionally add:
+   - `VITE_ACCESS_CONTROL_URL` = `https://project-admin-ashen.vercel.app` (defaults to this URL if unset)
 5. Click **Deploy**. Your secure EG SIMULATOR is live!

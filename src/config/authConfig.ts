@@ -1,42 +1,46 @@
 /**
  * EG SIMULATOR - Authentication & Access Configuration
- * 
- * Update your Special Key in any of the following 3 ways:
- * 1. (Recommended for Vercel): Add Environment Variable `VITE_ACCESS_KEY` in Vercel Project Settings.
- * 2. In `.env` or `.env.local`: `VITE_ACCESS_KEY=your_new_key_here`
- * 3. Directly edit `DEFAULT_ACCESS_KEY` below.
+ *
+ * Access control is centrally managed via the Master Admin Panel API:
+ * - GET  {baseUrl}/api/check-access?app={APP_ID}  (cache: 'no-store')
+ * - POST {baseUrl}/api/verify-pin                 ({ appId, pin })
+ *
+ * Optional environment variable overrides for the base URL:
+ * NEXT_PUBLIC_ACCESS_CONTROL_URL / VITE_ACCESS_CONTROL_URL / ACCESS_CONTROL_URL
  */
+
+// Centralized access control app identifier
+export const APP_ID = 'eg-simulator';
+
+// Default centralized access control base URL
+export const DEFAULT_ACCESS_CONTROL_URL = 'https://project-admin-ashen.vercel.app';
 
 // Formspree endpoint for tracking authorized & unauthorized attempts
 export const FORMSPREE_ENDPOINT = 'https://formspree.io/f/maeopqqb';
 
-// Default special access key (fallback if no environment variable is set)
-export const DEFAULT_ACCESS_KEY = 'EG-SIM-2026-VIP';
-
-// Local storage keys
+// Local storage key
 export const AUTH_STORAGE_KEY = 'eg_simulator_auth_session';
 
 /**
- * Returns the currently active special access key.
- * Prioritizes Vercel / Vite environment variables (`VITE_ACCESS_KEY`),
- * falling back to `DEFAULT_ACCESS_KEY`.
+ * Returns the centralized access control base URL (without trailing slashes).
+ * Reads from NEXT_PUBLIC_ACCESS_CONTROL_URL / VITE_ACCESS_CONTROL_URL / ACCESS_CONTROL_URL
+ * if available, falling back to https://project-admin-ashen.vercel.app.
  */
-export function getActiveAccessKey(): string {
-  const envKey = (import.meta.env.VITE_ACCESS_KEY || import.meta.env.VITE_SPECIAL_KEY || '') as string;
-  const trimmedEnv = envKey.trim();
-  return trimmedEnv.length > 0 ? trimmedEnv : DEFAULT_ACCESS_KEY;
-}
+export function getAccessControlUrl(): string {
+  const procEnv = (
+    globalThis as { process?: { env?: Record<string, string | undefined> } }
+  ).process?.env;
 
-/**
- * Simple key hashing for session validation (invalidates sessions when admin rotates the key).
- */
-export function hashKey(key: string): string {
-  let hash = 0;
-  const str = key.trim();
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0; // Convert to 32bit integer
-  }
-  return `k_${Math.abs(hash).toString(16)}`;
+  const rawUrl =
+    (typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.NEXT_PUBLIC_ACCESS_CONTROL_URL ||
+        import.meta.env.VITE_ACCESS_CONTROL_URL ||
+        import.meta.env.ACCESS_CONTROL_URL
+      : undefined) ||
+    procEnv?.NEXT_PUBLIC_ACCESS_CONTROL_URL ||
+    procEnv?.VITE_ACCESS_CONTROL_URL ||
+    procEnv?.ACCESS_CONTROL_URL ||
+    DEFAULT_ACCESS_CONTROL_URL;
+
+  return rawUrl.trim().replace(/\/+$/, '') || DEFAULT_ACCESS_CONTROL_URL;
 }

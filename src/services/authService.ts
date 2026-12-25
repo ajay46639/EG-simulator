@@ -1,15 +1,18 @@
 import {
+  APP_ID,
   AUTH_STORAGE_KEY,
   FORMSPREE_ENDPOINT,
-  getActiveAccessKey,
-  hashKey,
+  getAccessControlUrl,
 } from '../config/authConfig';
 
 export interface AuthSession {
   name: string;
   email: string;
-  keyHash: string;
   loggedInAt: string;
+}
+
+export interface AccessStatusResult {
+  isLocked: boolean;
 }
 
 export interface VerifyKeyResult {
@@ -18,9 +21,38 @@ export interface VerifyKeyResult {
 }
 
 /**
- * Verifies if the entered key matches the authorized special key.
- * 1. Attempts serverless verification via /api/verify-access (on Vercel).
- * 2. Falls back to client-side configuration key match.
+ * Checks with the centralized Master Admin Panel whether this app is locked.
+ * Fails closed ({ isLocked: true }) on any network error, non-OK status, or unexpected response.
+ */
+export async function checkAccessStatus(): Promise<AccessStatusResult> {
+  const baseUrl = getAccessControlUrl();
+  const url = `${baseUrl}/api/check-access?app=${encodeURIComponent(APP_ID)}`;
+
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      return { isLocked: true };
+    }
+
+    const data = await res.json();
+    if (data && data.isLocked === false) {
+      return { isLocked: false };
+    }
+
+    return { isLocked: true };
+  } catch {
+    // Fail closed if the network request fails or returns invalid JSON
+    return { isLocked: true };
+  }
+}
+
+/**
+ * Verifies the entered PIN / access key against the centralized Master Admin Panel.
+ * Unlocks strictly when the API responds with { valid: true }.
  */
 export async function verifySpecialKey(enteredKey: string): Promise<VerifyKeyResult> {
   const cleanKey = enteredKey.trim();
@@ -28,39 +60,55 @@ export async function verifySpecialKey(enteredKey: string): Promise<VerifyKeyRes
     return { valid: false, message: 'Please enter a special access key.' };
   }
 
-  // Attempt serverless API verification if available (e.g. deployed on Vercel)
+  const baseUrl = getAccessControlUrl();
+  const url = `${baseUrl}/api/verify-pin`;
+
   try {
-    const res = await fetch('/api/verify-access', {
+    const res = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ key: cleanKey }),
+      cache: 'no-store',
+      body: JSON.stringify({
+        appId: APP_ID,
+        pin: cleanKey,
+      }),
     });
 
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const data = await res.json();
-      if (typeof data.valid === 'boolean') {
-        return {
-          valid: data.valid,
-          message: data.valid ? undefined : 'Invalid special access key. Access denied.',
-        };
-      }
+    if (!res.ok) {
+      return {
+        valid: false,
+        message: 'Invalid special access key. Access denied.',
+      };
     }
+
+    const contentType = res.headers?.get?.('content-type') || '';
+    if (contentType && !contentType.includes('application/json')) {
+      return {
+        valid: false,
+        message: 'Invalid special access key. Access denied.',
+      };
+    }
+
+    const data = await res.json();
+    if (data && data.valid === true) {
+      return { valid: true };
+    }
+
+    return {
+      valid: false,
+      message:
+        typeof data?.message === 'string' && data.message.trim().length > 0
+          ? data.message
+          : 'Invalid special access key. Access denied.',
+    };
   } catch {
-    // If /api/verify-access is not available (e.g. static dev without serverless),
-    // proceed to client-side verification below.
+    return {
+      valid: false,
+      message: 'Unable to verify access key right now. Please try again.',
+    };
   }
-
-  // Client-side verification
-  const expectedKey = getActiveAccessKey();
-  const isValid = cleanKey === expectedKey;
-
-  return {
-    valid: isValid,
-    message: isValid ? undefined : 'Invalid special access key. Access denied.',
-  };
 }
 
 /**
@@ -147,22 +195,14 @@ function removeStorageItem(key: string): void {
 }
 
 /**
- * Reads existing session from storage and checks if still valid.
+ * Reads existing user session metadata from storage.
  */
 export function getSavedSession(): AuthSession | null {
   try {
     const raw = getStorageItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
     const session: AuthSession = JSON.parse(raw);
-    if (!session || !session.name || !session.email || !session.keyHash) {
-      return null;
-    }
-    // Check if the key was changed by the admin
-    const currentKey = getActiveAccessKey();
-    const currentHash = hashKey(currentKey);
-    if (session.keyHash !== currentHash) {
-      // Key was rotated! Invalidate old session.
-      removeStorageItem(AUTH_STORAGE_KEY);
+    if (!session || !session.name || !session.email) {
       return null;
     }
     return session;
@@ -172,13 +212,12 @@ export function getSavedSession(): AuthSession | null {
 }
 
 /**
- * Saves authenticated session to storage.
+ * Saves authenticated user session metadata to storage (never stores the PIN).
  */
-export function saveSession(name: string, email: string, key: string): AuthSession {
+export function saveSession(name: string, email: string): AuthSession {
   const session: AuthSession = {
     name: name.trim(),
     email: email.trim(),
-    keyHash: hashKey(key),
     loggedInAt: new Date().toISOString(),
   };
   try {

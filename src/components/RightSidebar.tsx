@@ -833,6 +833,19 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ selectedObj, solved 
           </label>
         </div>
       </div>
+
+      {/* Credit Footer */}
+      <div className="mt-auto px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400">
+        Built by{' '}
+        <a
+          href="https://apcreationz.vercel.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+        >
+          apcreationz
+        </a>
+      </div>
       </aside>
     </>
   );

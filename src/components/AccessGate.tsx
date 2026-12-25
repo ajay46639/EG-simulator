@@ -193,8 +193,19 @@ export const AccessGate: React.FC<AccessGateProps> = () => {
         </div>
 
         {/* Bottom copyright mark */}
-        <div className="text-center mt-4 text-[11px] text-slate-500">
-          Built with AI by AP & KP
+        <div className="text-center mt-4 text-[11px] text-slate-500 space-y-1">
+          <div>Built with AI by AP & KP</div>
+          <div>
+            Built by{' '}
+            <a
+              href="https://apcreationz.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              apcreationz
+            </a>
+          </div>
         </div>
       </div>
     </div>
